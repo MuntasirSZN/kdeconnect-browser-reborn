@@ -25,20 +25,20 @@
   },
   "dependencies": {
     "@webext-core/messaging": "^4.0.2",
-    "lucide": "^1.78.0"
+    "lucide": "^1.87.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/chrome": "^0.3.7",
-    "@types/node": "^26.6.6",
-    "@vitest/coverage-istanbul": "^5.1.1",
+    "@playwright/test": "^1.65.2",
+    "@types/chrome": "^0.3.9",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-istanbul": "^5.1.2",
     "@wxt-dev/i18n": "^0.2.9",
-    "addons-linter": "^10.16.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
+    "addons-linter": "^10.17.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
     "tsrs": "^7.1.0-beta.tsrs5",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "wxt": "^0.21.5"
   }
 }
