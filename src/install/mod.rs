@@ -327,13 +327,13 @@ pub(crate) fn install(developer: bool) -> Result<()> {
     #[cfg(not(windows))]
     let custom_path = prompt_custom_path(&chosen, is_root)?;
 
-    // Chromium-family installs need the developer-supplied Chrome extension ID
+    // Chromium-family installs need the developer-supplied extension ID
     // (Firefox and Tor Browser both use the fixed Gecko id).
     let needs_chrome_id = chosen
         .iter()
         .any(|browser| browser.family() == ManifestFamily::Chromium);
     let extension_id = if developer && needs_chrome_id {
-        Text::new("Chrome extension ID (Enter accepts default)")
+        Text::new("Chromium extension ID (Enter accepts default)")
             .with_default(DEFAULT_EXTENSION_ID)
             .prompt()
             .map_err(|e| anyhow!("extension ID cancelled: {e}"))?
@@ -341,7 +341,7 @@ pub(crate) fn install(developer: bool) -> Result<()> {
         DEFAULT_EXTENSION_ID.to_owned()
     };
     if needs_chrome_id && !is_valid_chrome_extension_id(&extension_id) {
-        bail!("invalid Chrome extension ID: expected 32 lowercase characters from a-p");
+        bail!("invalid Chromium extension ID: expected 32 lowercase characters from a-p");
     }
 
     let host_path = managed_host_path(is_root)?;

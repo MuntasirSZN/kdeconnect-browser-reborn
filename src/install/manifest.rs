@@ -10,9 +10,12 @@ use tracing::warn;
 pub(crate) const HOST_NAME: &str = "io.github.muntasirszn.kdeconnect_browser_reborn";
 /// The name of this executable, `kdeconnect-browser-reborn`.
 pub(crate) const BINARY_NAME: &str = "kdeconnect-browser-reborn";
-/// Chrome Web Store id; the extension is not published yet, so --dev falls back to it.
-pub(crate) const DEFAULT_EXTENSION_ID: &str = "ofmplbbfigookafjahpeepbggpofdhbo";
-/// Web Store id of the extension.
+/// Microsoft Edge Add-ons id of the published extension.
+pub(crate) const EDGE_EXTENSION_ID: &str = "eekefgflifknlfbfjhpplahoiigdlmei";
+/// Default Chromium origin allowed by generated manifests. Edge is the only
+/// store-published Chromium build; manually loaded Chrome builds use `--dev`.
+pub(crate) const DEFAULT_EXTENSION_ID: &str = EDGE_EXTENSION_ID;
+/// Firefox Add-ons id of the extension.
 pub(crate) const FIREFOX_EXTENSION_ID: &str = "kdeconnect-browser-reborn@muntasirszn.github.io";
 
 /// Chrome extension IDs contain exactly 32 lowercase characters in a-p.
@@ -35,7 +38,7 @@ fn render_manifest(family: ManifestFamily, ctx: &ManifestContext) -> Result<Stri
             let extension_id = ctx
                 .extension_id
                 .as_deref()
-                .ok_or_else(|| anyhow::anyhow!("Chrome native host requires an extension ID"))?;
+                .ok_or_else(|| anyhow::anyhow!("Chromium native host requires an extension ID"))?;
             (
                 Some(vec![format!("chrome-extension://{extension_id}/")]),
                 None,
@@ -228,7 +231,7 @@ pub(crate) fn write_manifest(
 struct ManifestContext {
     /// Path of the host binary the manifest points to.
     path: String,
-    /// Extension id to allow (Chrome only; `None` for Gecko).
+    /// Extension id to allow (Chromium only; `None` for Gecko).
     extension_id: Option<String>,
 }
 
@@ -474,6 +477,13 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&chromium).unwrap()).unwrap();
         assert!(chromium_json.get("allowed_origins").is_some());
         assert!(chromium_json.get("allowed_extensions").is_none());
+    }
+
+    #[test]
+    fn chromium_default_extension_id_is_the_live_edge_listing() {
+        assert_eq!(EDGE_EXTENSION_ID, "eekefgflifknlfbfjhpplahoiigdlmei");
+        assert_eq!(DEFAULT_EXTENSION_ID, EDGE_EXTENSION_ID);
+        assert!(is_valid_chrome_extension_id(EDGE_EXTENSION_ID));
     }
 
     #[test]

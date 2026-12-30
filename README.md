@@ -25,7 +25,7 @@ It downloads the latest release for your OS and architecture, verifies it agains
 the release `SHA256SUMS`, and runs the interactive installer. Use `Space` to select
 your browser(s) and `Enter` to confirm.
 
-For a custom extension ID (`--dev`):
+For a custom extension ID, such as a manually loaded Chrome/Chromium build (`--dev`):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.sh | sh -s -- --dev
@@ -43,7 +43,7 @@ Run the PowerShell installer:
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.ps1 | iex"
 ```
 
-For a custom extension ID (`--dev`):
+For a custom extension ID, such as a manually loaded Chrome/Chromium build (`--dev`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.ps1))) --dev"
@@ -69,7 +69,7 @@ On Windows, rename the `kdeconnect-browser-reborn-*-pc-windows-msvc` asset to
 .\kdeconnect-browser-reborn.exe --install
 ```
 
-For a developer install with a custom Chrome extension ID, add `--dev`. For a
+For a developer install with a custom Chromium extension ID, add `--dev`. For a
 system-wide Unix install, run as root:
 
 ```bash
@@ -79,22 +79,36 @@ sudo ./kdeconnect-browser-reborn --install
 ### Finish
 
 Start your browser and install the extension from
-[Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/kde-connect-browser-reborn).
-For Chrome, see the manual extension steps below.
+[Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/kde-connect-browser-reborn)
+or [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/eekefgflifknlfbfjhpplahoiigdlmei).
+For Chrome and other Chromium browsers without a store listing, see the manual
+steps below.
+
+## Microsoft Edge
+
+Install the extension from
+[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/eekefgflifknlfbfjhpplahoiigdlmei).
+The installer registers its extension ID (`eekefgflifknlfbfjhpplahoiigdlmei`)
+by default, so no custom ID is needed.
 
 ## Chrome
 
-Chrome Web Store requires a one time 5$ fee to publish extensions, which I cannot afford. So, the extension is not available on Chrome Web Store. You can install it manually by following these steps:
+Chrome Web Store requires a one-time $5 fee to publish extensions, which I
+cannot afford, so the extension is not available on Chrome Web Store. Install
+it manually:
 
-1. Download the extension from releases.
-2. Open Chrome and go to `chrome://extensions/`.
-3. Enable `Developer mode` on the top right corner.
-4. Click on `Load unpacked` and select the downloaded extension folder.
+1. Download the Chrome extension zip from releases and extract it to a
+   permanent folder.
+2. Open `chrome://extensions/`, enable `Developer mode`, click `Load unpacked`,
+   and select the extracted extension folder.
+3. Note the extension ID shown on `chrome://extensions/`, then run the installer
+   once with `--dev` and enter that ID so the host manifest allows it.
 
 ## Upgrading
 
 The native host and browser extension are released separately. The browser
-updates the extension itself (or manually for Chrome).
+updates the extension itself (Firefox and Edge); manually loaded Chromium builds
+must be updated by hand.
 
 Update the native host with:
 
