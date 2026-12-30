@@ -84,13 +84,6 @@ or [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ee
 For Chrome and other Chromium browsers without a store listing, see the manual
 steps below.
 
-## Microsoft Edge
-
-Install the extension from
-[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/eekefgflifknlfbfjhpplahoiigdlmei).
-The installer registers its extension ID (`eekefgflifknlfbfjhpplahoiigdlmei`)
-by default, so no custom ID is needed.
-
 ## Chrome
 
 Chrome Web Store requires a one-time $5 fee to publish extensions, which I
