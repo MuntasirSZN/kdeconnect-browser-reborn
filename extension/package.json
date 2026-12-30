@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@webext-core/messaging": "^4.0.2",
-    "lucide": "^1.94.0"
+    "lucide": "^1.97.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -38,9 +38,9 @@
     "@vitest/coverage-istanbul": "^5.1.2",
     "@wxt-dev/i18n": "^0.2.9",
     "addons-linter": "^10.18.0",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
-    "tsrs": "^7.1.0-rc.5",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wxt": "^0.21.5"
