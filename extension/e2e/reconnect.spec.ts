@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { PROTOCOL_VERSION } from "@/generated/protocol";
+
 import { launch, type Harness } from "./harness";
 
 test.describe.configure({ mode: "serial" });
@@ -38,7 +40,9 @@ test("flags a protocol mismatch", async () => {
   try {
     const popup = await mismatch.openPopup();
 
-    await expect(popup.locator("#status-update")).toContainText("Host upgrade v1.0.6 available");
+    await expect(popup.locator("#status-update")).toContainText(
+      `Host upgrade v${PROTOCOL_VERSION} available`,
+    );
     await expect.poll(() => badgeText(popup)).toBe("!");
   } finally {
     await mismatch.close();

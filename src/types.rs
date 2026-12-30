@@ -285,7 +285,10 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains(r#"export const PROTOCOL_VERSION = "1.0.6";"#),
+            text.contains(&format!(
+                r#"export const PROTOCOL_VERSION = "{}";"#,
+                crate::PROTOCOL_VERSION
+            )),
             "{text}"
         );
     }
