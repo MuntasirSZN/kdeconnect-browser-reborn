@@ -89,7 +89,7 @@ pub(crate) fn host_binary_name() -> String {
 
 fn prepare_dir(dir: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-    std::fs::canonicalize(dir)
+    std::path::absolute(dir)
         .with_context(|| format!("resolve installation directory {}", dir.display()))
 }
 
