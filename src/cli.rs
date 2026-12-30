@@ -8,7 +8,7 @@ pub(crate) const CLI_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// KDE Connect Browser Reborn — Native Messaging Host.
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "four boolean mode flags; each gates a distinct exit path"
+    reason = "five boolean mode flags; each gates a distinct exit path"
 )]
 #[derive(Parser)]
 #[command(
@@ -28,6 +28,10 @@ pub(crate) struct Cli {
     /// Display version and exit.
     #[arg(long)]
     pub(crate) version: bool,
+
+    /// Update the installed host binary to the latest release.
+    #[arg(long)]
+    pub(crate) update: bool,
 
     /// List visible KDE Connect devices and exit.
     #[arg(long)]
@@ -56,9 +60,16 @@ mod tests {
             "kdeconnect-browser-reborn@muntasirszn.github.io",
         ])
         .expect("Firefox argv");
-        assert!(!cli.install && !cli.dev && !cli.version && !cli.devices);
+        assert!(!cli.install && !cli.dev && !cli.version && !cli.devices && !cli.update);
 
         Cli::try_parse_from(["kdeconnect-browser-reborn", "chrome-extension://abcdef/"])
             .expect("Chrome argv");
+    }
+
+    #[test]
+    fn update_flag_is_parsed() {
+        let cli =
+            Cli::try_parse_from(["kdeconnect-browser-reborn", "--update"]).expect("update argv");
+        assert!(cli.update);
     }
 }

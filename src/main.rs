@@ -10,6 +10,7 @@
 //! | `--install` | Interactive self-install for one or more browsers |
 //! | `--install --dev`  | Same, but prompts for a custom extension ID |
 //! | `--version`   | Print version info and exit |
+//! | `--update`    | Update the installed host binary to the latest release |
 //! | `--devices`   | List known KDE Connect devices and exit |
 
 #![deny(missing_docs)]
@@ -32,6 +33,7 @@ mod install;
 mod messages;
 mod messaging;
 mod types;
+mod update;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -65,6 +67,11 @@ async fn main() -> Result<()> {
             "kdeconnect-browser-reborn version {CLI_VERSION} (protocol {PROTOCOL_VERSION}), built with rustc",
         );
         return Ok(());
+    }
+
+    // --update
+    if cli.update {
+        return update::update().context("update failed");
     }
 
     // --install / --install --dev
