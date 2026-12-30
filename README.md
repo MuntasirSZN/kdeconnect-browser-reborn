@@ -11,38 +11,76 @@ issues as found in the original repo.
 ## Installation
 
 This extension relies on a Native Messaging Host to communicate with KDE Connect
-devices. As a result, installation is a little more involved than stand-alone
-extensions.
+devices.
 
-1. Download the [latest release](https://github.com/MuntasirSZN/kdeconnect-browser-reborn/releases/latest) of the host application.
-2. Close your browser.
-3. Extract the host application anywhere, open a terminal and run the install
-   command:
+### Linux and macOS
 
-   ```bash
-   ./kdeconnect-browser-reborn --install
-   ```
+Run the installer:
 
-   It will prompt you to select the browser you wish to install for, use
-   `Space` to select your browser(s), and `Enter` to confirm. The installer
-   will deploy itself to the appropriate location for the selected browser.
+```bash
+curl -fsSL https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.sh | sh
+```
 
-   If you wish to install as a developer (custom extension ID), add `--dev`:
+It downloads the latest release for your OS and architecture, verifies it against
+the release `SHA256SUMS`, and runs the interactive installer. Use `Space` to select
+your browser(s) and `Enter` to confirm.
 
-   ```bash
-   ./kdeconnect-browser-reborn --install --dev
-   ```
+For a custom extension ID (`--dev`):
 
-   If you wish to deploy system-wide, rather than for the current user, simply
-   run as root:
+```bash
+curl -fsSL https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.sh | sh -s -- --dev
+```
 
-   ```bash
-   sudo ./kdeconnect-browser-reborn --install
-   ```
+The host is installed to `~/.local/bin/kdeconnect-browser-reborn`, or
+`/usr/local/bin/kdeconnect-browser-reborn` when run as root. Every selected
+browser's manifest points to that single binary.
 
-4. Start your browser.
-5. Install the extension from the [Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/kde-connect-browser-reborn).
-6. Done.
+### Windows
+
+Run the PowerShell installer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.ps1 | iex"
+```
+
+For a custom extension ID (`--dev`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/MuntasirSZN/kdeconnect-browser-reborn/main/install.ps1))) --dev"
+```
+
+The host is installed to
+`%LOCALAPPDATA%\kdeconnect-browser-reborn\kdeconnect-browser-reborn.exe`.
+
+### Manual install
+
+If you prefer to download the binary yourself, close your browser, download the
+[latest release](https://github.com/MuntasirSZN/kdeconnect-browser-reborn/releases/latest)
+asset for your OS and architecture, and run `--install`:
+
+```bash
+./kdeconnect-browser-reborn --install
+```
+
+On Windows, rename the `kdeconnect-browser-reborn-*-pc-windows-msvc` asset to
+`kdeconnect-browser-reborn.exe` and run:
+
+```powershell
+.\kdeconnect-browser-reborn.exe --install
+```
+
+For a developer install with a custom Chrome extension ID, add `--dev`. For a
+system-wide Unix install, run as root:
+
+```bash
+sudo ./kdeconnect-browser-reborn --install
+```
+
+### Finish
+
+Start your browser and install the extension from
+[Mozilla Add-ons](https://addons.mozilla.org/en-US/firefox/addon/kde-connect-browser-reborn).
+For Chrome, see the manual extension steps below.
 
 ## Chrome
 
@@ -55,15 +93,32 @@ Chrome Web Store requires a one time 5$ fee to publish extensions, which I canno
 
 ## Upgrading
 
-The native host and browser extension are released separately. To update the
-native host, download the new release archive, close the browser, and run the
-new `kdeconnect-browser-reborn --install` binary again. The installer
-replaces the host binary and manifest for the selected browser. Restart the
-browser after installation.
+The native host and browser extension are released separately. The browser
+updates the extension itself (or manually for Chrome).
+
+Update the native host with:
+
+```bash
+kdeconnect-browser-reborn --update
+```
+
+If `~/.local/bin` is not on your `PATH`, run
+`~/.local/bin/kdeconnect-browser-reborn --update`; for a system-wide install, run
+`sudo /usr/local/bin/kdeconnect-browser-reborn --update`.
+
+`--update` checks the latest GitHub release, verifies `SHA256SUMS`, and replaces
+the installed host binary without changing your browser manifests or extension
+IDs. Restart your browser after updating. If you are upgrading from an older
+per-browser install, rerun the installer once to move to the single host path.
+
+To change browser selection or extension ID, rerun `install.sh`/`install.ps1`
+(or the downloaded binary with `--install`). Rerunning the installer also updates
+the host.
 
 For a source build, run `cargo build --release`, then install the resulting
 `target/release/kdeconnect-browser-reborn` binary with
-`./target/release/kdeconnect-browser-reborn --install`.
+`./target/release/kdeconnect-browser-reborn --install`. Afterward, update it
+with `--update`.
 
 ## Building from source
 
@@ -100,11 +155,12 @@ When several binaries are shipped side by side in one directory (e.g.
 Usage: kdeconnect-browser-reborn [OPTIONS]
 
 Options:
-      --install    Perform interactive install into browser native messaging hosts dirs
-      --dev        Install as developer — prompts for custom extension ID
-      --version    Display version and exit
-      --devices    List visible KDE Connect devices and exit
-  -h, --help       Print help
+      --install  Perform interactive install into browser native messaging hosts dirs
+      --dev      Install as developer — prompts for custom extension ID
+      --version  Display version and exit
+      --update   Update the installed host binary to the latest release
+      --devices  List visible KDE Connect devices and exit
+  -h, --help     Print help
 ```
 
 Without any flags the program runs as a native messaging host daemon, reading
