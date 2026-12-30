@@ -11,8 +11,6 @@ use anyhow::{Result, anyhow, bail};
 use inquire::{MultiSelect, Text};
 use tracing::info;
 
-#[cfg(not(windows))]
-use manifest::do_install;
 use manifest::{DEFAULT_EXTENSION_ID, ManifestFamily, is_valid_chrome_extension_id};
 
 /// Browser kind and its display label.
@@ -281,13 +279,43 @@ fn resolve_path(browser: &str, is_root: bool) -> Option<PathBuf> {
     }
 }
 
+/// Whether this is a Unix root install.
+#[cfg(not(windows))]
+pub(crate) fn is_root() -> bool {
+    // Matching Go behaviour: check the USER env var (real root has USER=root).
+    std::env::var("USER").as_deref() == Ok("root")
+}
+
+/// Windows has no privilege levels: every install is per-user.
+#[cfg(windows)]
+pub(crate) fn is_root() -> bool {
+    false
+}
+
+/// Stable path of the single host binary used by every manifest.
+pub(crate) fn managed_host_path(is_root: bool) -> Result<PathBuf> {
+    #[cfg(windows)]
+    {
+        let _ = is_root;
+        let dir = dirs::data_local_dir().ok_or_else(|| anyhow!("cannot resolve %LOCALAPPDATA%"))?;
+        Ok(dir
+            .join("kdeconnect-browser-reborn")
+            .join(manifest::host_binary_name()))
+    }
+
+    #[cfg(not(windows))]
+    {
+        if is_root {
+            return Ok(PathBuf::from("/usr/local/bin").join(manifest::host_binary_name()));
+        }
+        let home = dirs::home_dir().ok_or_else(|| anyhow!("cannot determine home directory"))?;
+        Ok(home.join(".local/bin").join(manifest::host_binary_name()))
+    }
+}
+
 /// Run the interactive install flow.
 pub(crate) fn install(developer: bool) -> Result<()> {
-    // Matching Go behaviour: check the USER env var (real root has USER=root).
-    // Windows has no privilege levels: every install is per-user.
-    let is_root = !cfg!(windows) && std::env::var("USER").as_deref() == Ok("root");
-    #[cfg(windows)]
-    let _ = is_root;
+    let is_root = is_root();
 
     let chosen = select_browsers()?;
 
@@ -316,9 +344,12 @@ pub(crate) fn install(developer: bool) -> Result<()> {
         bail!("invalid Chrome extension ID: expected 32 lowercase characters from a-p");
     }
 
+    let host_path = managed_host_path(is_root)?;
+    let host = manifest::install_host_binary(&host_path)?;
+
     #[cfg(windows)]
     {
-        install_windows(&chosen, &extension_id, custom_root.as_deref())?;
+        install_windows(&chosen, &extension_id, custom_root.as_deref(), &host)?;
         info!("Done.");
         Ok(())
     }
@@ -331,6 +362,7 @@ pub(crate) fn install(developer: bool) -> Result<()> {
             custom_path.as_ref(),
             tor_path.as_ref(),
             &extension_id,
+            &host,
             is_root,
         )?;
         info!("Done.");
@@ -397,6 +429,7 @@ fn install_unix(
     custom_path: Option<&String>,
     tor_path: Option<&PathBuf>,
     extension_id: &str,
+    host: &Path,
     is_root: bool,
 ) -> Result<()> {
     for browser in chosen {
@@ -409,11 +442,14 @@ fn install_unix(
         };
         match path {
             Some(path) => {
-                do_install(
-                    path.to_string_lossy().as_ref(),
-                    browser.family(),
-                    extension_id,
-                )?;
+                let manifest =
+                    manifest::write_manifest(&path, browser.family(), host, extension_id)?;
+                info!(
+                    binary = %host.display(),
+                    manifest = %manifest.display(),
+                    "installed host for {:?}",
+                    browser.family()
+                );
             }
             None => {
                 if *browser != Browser::Custom {
@@ -457,11 +493,11 @@ fn install_windows(
     chosen: &[Browser],
     extension_id: &str,
     custom_root: Option<&str>,
+    host: &Path,
 ) -> Result<()> {
-    let dir = dirs::data_local_dir()
-        .ok_or_else(|| anyhow!("cannot resolve %LOCALAPPDATA%"))?
-        .join("kdeconnect-browser-reborn");
-    let host = manifest::install_host_binary(&dir)?;
+    let dir = host
+        .parent()
+        .ok_or_else(|| anyhow!("invalid host path: {}", host.display()))?;
 
     let mut chromium: Option<PathBuf> = None;
     let mut gecko: Option<PathBuf> = None;
@@ -472,11 +508,11 @@ fn install_windows(
                 &mut chromium,
                 &dir.join("chromium"),
                 family,
-                &host,
+                host,
                 extension_id,
             )?,
             ManifestFamily::Gecko => {
-                manifest_for(&mut gecko, &dir.join("gecko"), family, &host, extension_id)?
+                manifest_for(&mut gecko, &dir.join("gecko"), family, host, extension_id)?
             }
         };
         let root = match browser.registry_root() {
@@ -610,6 +646,25 @@ mod tests {
             assert!(root.ends_with("\\NativeMessagingHosts"), "{root}");
             assert!(!root.split('\\').any(str::is_empty), "{root}");
         }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn managed_host_path_uses_user_local_bin() {
+        let home = dirs::home_dir().expect("home directory");
+        assert_eq!(
+            managed_host_path(false).unwrap(),
+            home.join(".local/bin/kdeconnect-browser-reborn")
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn managed_host_path_uses_usr_local_bin_for_root() {
+        assert_eq!(
+            managed_host_path(true).unwrap(),
+            PathBuf::from("/usr/local/bin/kdeconnect-browser-reborn")
+        );
     }
 
     #[cfg(target_os = "linux")]

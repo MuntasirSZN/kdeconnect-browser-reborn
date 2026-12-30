@@ -4,8 +4,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::Serialize;
-#[cfg(not(windows))]
-use tracing::info;
 use tracing::warn;
 
 /// Native-messaging host binary: the name registered in native-messaging manifests.
@@ -95,21 +93,74 @@ fn prepare_dir(dir: &Path) -> Result<PathBuf> {
         .with_context(|| format!("resolve installation directory {}", dir.display()))
 }
 
-/// Copy the running binary into `dir` and return its absolute path.
-pub(crate) fn install_host_binary(dir: &Path) -> Result<PathBuf> {
-    let dir = prepare_dir(dir)?;
-    let dest = dir.join(host_binary_name());
+/// Copy the running binary to `dest` and return its absolute path.
+pub(crate) fn install_host_binary(dest: &Path) -> Result<PathBuf> {
+    let file_name = dest
+        .file_name()
+        .ok_or_else(|| anyhow::anyhow!("invalid host path: {}", dest.display()))?;
+    let parent = dest
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("invalid host path: {}", dest.display()))?;
+    let parent = prepare_dir(parent)?;
+    let destination = parent.join(file_name);
     let exe = select_daemon_binary().context("select host binary")?;
-    std::fs::copy(&exe, &dest)
-        .with_context(|| format!("copy {} -> {}", exe.display(), dest.display()))?;
-    // On unix, restore executable bit (copy may drop it)
+
+    if destination.exists()
+        && std::fs::canonicalize(&exe)
+            .ok()
+            .zip(std::fs::canonicalize(&destination).ok())
+            .is_some_and(|(source, installed)| source == installed)
+    {
+        return Ok(destination);
+    }
+
+    let staging = tempfile::Builder::new()
+        .prefix(".kdeconnect-install-")
+        .tempdir_in(&parent)
+        .with_context(|| format!("create staging directory in {}", parent.display()))?;
+    let staged = staging.path().join(file_name);
+    std::fs::copy(&exe, &staged)
+        .with_context(|| format!("copy {} -> {}", exe.display(), staged.display()))?;
+    replace_executable(&staged, &destination)?;
+    Ok(destination)
+}
+
+/// Replace `dest` with `new_exe`, replacing a running binary safely on Windows.
+pub(crate) fn replace_executable(new_exe: &Path, dest: &Path) -> Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))
-            .context("set executable permission")?;
+        std::fs::set_permissions(new_exe, std::fs::Permissions::from_mode(0o755))
+            .with_context(|| format!("set executable permission on {}", new_exe.display()))?;
     }
-    Ok(dest)
+
+    #[cfg(not(windows))]
+    {
+        std::fs::rename(new_exe, dest)
+            .with_context(|| format!("replace {} with {}", dest.display(), new_exe.display()))?;
+    }
+
+    #[cfg(windows)]
+    {
+        let mut old = dest.as_os_str().to_os_string();
+        old.push(".old");
+        let old = PathBuf::from(old);
+        if dest.exists() {
+            let _ = std::fs::remove_file(&old);
+            std::fs::rename(dest, &old)
+                .with_context(|| format!("move {} aside", dest.display()))?;
+        }
+        if let Err(error) = std::fs::rename(new_exe, dest) {
+            if old.exists() {
+                let _ = std::fs::rename(&old, dest);
+            }
+            return Err(error)
+                .with_context(|| format!("replace {} with {}", dest.display(), new_exe.display()));
+        }
+        let _ = std::fs::remove_file(&old);
+    }
+
+    Ok(())
 }
 
 /// Render and write the manifest for `family`, returning its absolute path.
@@ -136,20 +187,6 @@ pub(crate) fn write_manifest(
     std::fs::write(&manifest_path, &content)
         .with_context(|| format!("write {}", manifest_path.display()))?;
     Ok(manifest_path)
-}
-
-/// Copy the host and write its manifest into one directory (Unix layout).
-#[cfg(not(windows))]
-pub(crate) fn do_install(
-    target_dir: &str,
-    family: ManifestFamily,
-    extension_id: &str,
-) -> Result<()> {
-    let dir = PathBuf::from(target_dir);
-    let host = install_host_binary(&dir)?;
-    let manifest = write_manifest(&dir, family, &host, extension_id)?;
-    info!(binary = %host.display(), manifest = %manifest.display(), "installed host for {family:?}");
-    Ok(())
 }
 
 #[derive(Debug)]
@@ -234,6 +271,31 @@ mod tests {
         let json = gecko_manifest_json();
         assert_eq!(json["allowed_extensions"][0], FIREFOX_EXTENSION_ID);
         assert!(json.get("allowed_origins").is_none());
+    }
+
+    #[test]
+    fn replace_executable_replaces_existing_file() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let new_exe = temp.path().join("new");
+        let dest = temp.path().join("dest");
+        std::fs::write(&new_exe, b"new").unwrap();
+        std::fs::write(&dest, b"old").unwrap();
+
+        replace_executable(&new_exe, &dest).unwrap();
+
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&dest).unwrap().permissions().mode();
+            assert_ne!(mode & 0o111, 0, "destination must stay executable");
+        }
+    }
+
+    #[test]
+    fn install_host_binary_is_a_noop_for_current_exe() {
+        let current = std::env::current_exe().unwrap();
+        assert_eq!(install_host_binary(&current).unwrap(), current);
     }
 
     #[test]
