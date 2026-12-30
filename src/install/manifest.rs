@@ -125,6 +125,43 @@ pub(crate) fn install_host_binary(dest: &Path) -> Result<PathBuf> {
     Ok(destination)
 }
 
+#[cfg(any(windows, test))]
+fn backup_path(dest: &Path) -> PathBuf {
+    let mut old = dest.as_os_str().to_os_string();
+    old.push(".old");
+    PathBuf::from(old)
+}
+
+/// Remove a leftover backup from an earlier Windows binary replacement.
+#[cfg(any(windows, test))]
+pub(crate) fn remove_stale_backup(dest: &Path) {
+    let old = backup_path(dest);
+    if let Err(error) = std::fs::remove_file(&old)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        warn!(path = %old.display(), %error, "could not remove previous host binary");
+    }
+}
+
+#[cfg(any(windows, test))]
+fn restore_previous_host(
+    old: &Path,
+    dest: &Path,
+    new_exe: &Path,
+    replace_error: std::io::Error,
+) -> anyhow::Error {
+    match std::fs::rename(old, dest) {
+        Ok(()) => anyhow::Error::new(replace_error)
+            .context(format!("replace {} with {}", dest.display(), new_exe.display())),
+        Err(rollback_error) => anyhow::Error::new(replace_error).context(format!(
+            "replace {} with {}; restoring previous host failed ({rollback_error}); previous host remains at {}",
+            dest.display(),
+            new_exe.display(),
+            old.display()
+        )),
+    }
+}
+
 /// Replace `dest` with `new_exe`, replacing a running binary safely on Windows.
 pub(crate) fn replace_executable(new_exe: &Path, dest: &Path) -> Result<()> {
     #[cfg(unix)]
@@ -142,22 +179,20 @@ pub(crate) fn replace_executable(new_exe: &Path, dest: &Path) -> Result<()> {
 
     #[cfg(windows)]
     {
-        let mut old = dest.as_os_str().to_os_string();
-        old.push(".old");
-        let old = PathBuf::from(old);
+        let old = backup_path(dest);
         if dest.exists() {
-            let _ = std::fs::remove_file(&old);
+            remove_stale_backup(dest);
             std::fs::rename(dest, &old)
                 .with_context(|| format!("move {} aside", dest.display()))?;
         }
         if let Err(error) = std::fs::rename(new_exe, dest) {
             if old.exists() {
-                let _ = std::fs::rename(&old, dest);
+                return Err(restore_previous_host(&old, dest, new_exe, error));
             }
             return Err(error)
                 .with_context(|| format!("replace {} with {}", dest.display(), new_exe.display()));
         }
-        let _ = std::fs::remove_file(&old);
+        remove_stale_backup(dest);
     }
 
     Ok(())
@@ -288,8 +323,101 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&dest).unwrap().permissions().mode();
-            assert_ne!(mode & 0o111, 0, "destination must stay executable");
+            assert_eq!(
+                mode & 0o777,
+                0o755,
+                "destination must be executable with mode 0o755"
+            );
         }
+    }
+
+    #[test]
+    fn remove_stale_backup_deletes_leftover_previous_binary() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let dest = temp.path().join("kdeconnect-browser-reborn.exe");
+        let backup = temp.path().join("kdeconnect-browser-reborn.exe.old");
+        std::fs::write(&backup, b"old").unwrap();
+
+        remove_stale_backup(&dest);
+
+        assert!(!backup.exists(), "stale backup should be removed");
+        remove_stale_backup(&dest);
+    }
+
+    #[test]
+    fn rollback_success_restores_previous_binary() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let old = temp.path().join("host.old");
+        let dest = temp.path().join("host");
+        let new_exe = temp.path().join("new");
+        std::fs::write(&old, b"old").unwrap();
+
+        let error = restore_previous_host(
+            &old,
+            &dest,
+            &new_exe,
+            std::io::Error::other("replacement failed"),
+        );
+
+        assert_eq!(std::fs::read(&dest).unwrap(), b"old");
+        let message = format!("{error:#}");
+        assert!(message.contains("replace"), "{message}");
+        assert!(message.contains("replacement failed"), "{message}");
+    }
+
+    #[test]
+    fn rollback_failure_reports_recovery_path() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let old = temp.path().join("host.old");
+        let dest = temp.path().join("host");
+        let new_exe = temp.path().join("new");
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::create_dir(&dest).unwrap();
+
+        let error = restore_previous_host(
+            &old,
+            &dest,
+            &new_exe,
+            std::io::Error::other("replacement failed"),
+        );
+
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("restoring previous host failed"),
+            "{message}"
+        );
+        assert!(message.contains(&old.display().to_string()), "{message}");
+        assert!(message.contains("replacement failed"), "{message}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn replace_executable_restores_previous_binary_when_replacement_fails() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let missing_new = temp.path().join("missing.exe");
+        let dest = temp.path().join("host.exe");
+        std::fs::write(&dest, b"old").unwrap();
+
+        let error = replace_executable(&missing_new, &dest).unwrap_err();
+
+        assert!(format!("{error:#}").contains("replace"), "{error:#}");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"old");
+        assert!(!temp.path().join("host.exe.old").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn replace_executable_removes_backup_when_possible() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let new_exe = temp.path().join("new.exe");
+        let dest = temp.path().join("host.exe");
+        std::fs::write(&new_exe, b"new").unwrap();
+        std::fs::write(&dest, b"old").unwrap();
+
+        replace_executable(&new_exe, &dest).unwrap();
+
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new");
+        assert!(!temp.path().join("host.exe.old").exists());
     }
 
     #[test]

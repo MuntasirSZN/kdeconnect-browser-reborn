@@ -59,6 +59,13 @@ async fn main() -> Result<()> {
         .with_writer(non_blocking)
         .init();
 
+    #[cfg(windows)]
+    {
+        if let Ok(dest) = install::managed_host_path(install::is_root()) {
+            install::manifest::remove_stale_backup(&dest);
+        }
+    }
+
     let cli = Cli::parse();
 
     // --version

@@ -103,7 +103,17 @@ fn latest_tag() -> Result<String> {
     let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let latest_url = format!("https://github.com/{REPO}/releases/latest");
     let output = Command::new("curl")
-        .args(["-fsSLI", "-o", null, "-w", "%{url_effective}", &latest_url])
+        .args([
+            "-fsSLI",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "-o",
+            null,
+            "-w",
+            "%{url_effective}",
+            &latest_url,
+        ])
         .output()
         .context("run curl (is curl installed?)")?;
     if !output.status.success() {

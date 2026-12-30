@@ -27,14 +27,11 @@ asset="kdeconnect-browser-reborn-${arch}-${os}"
 download() {
 	url="$1"
 	dest="$2"
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --proto '=https' --tlsv1.2 "$url" -o "$dest"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q "$url" -O "$dest"
-	else
-		echo "error: curl or wget is required" >&2
+	if ! command -v curl >/dev/null 2>&1; then
+		echo "error: curl is required" >&2
 		return 1
 	fi
+	curl -fsSL --proto '=https' --tlsv1.2 "$url" -o "$dest"
 }
 
 tmp="$(mktemp -d)"
